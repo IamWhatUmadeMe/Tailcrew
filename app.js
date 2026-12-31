@@ -116,7 +116,7 @@ function weather(){if(!car||Date.now()-wxAt<9e5)return;wxAt=Date.now();timeout(f
 var tiles={},WANT={transportation:1,transportation_name:1,water:1,waterway:1,landcover:1,place:1,poi:1};
 function build(b){var d=b.byteLength?decodeMVT(b,WANT):{},o={names:[],roads:[],bridge:[],tunnel:[],ramp:[],ways:[],rail:[],water:[],river:[],wood:[],place:[],poi:[]};
  function each(n,f){var l=d[n];if(l)l.features.forEach(function(q){f(q,function(g){return g.map(function(v){return v/l.extent;});});});}
- each('transportation',function(q,r){if(q.type!==2)return;var c=CLS[q.p.class];q.g.forEach(function(g){var l=r(g);if(c<3&&!q.p.ramp)o.roads.push({c:c,l:l,one:q.p.oneway||0,br:q.p.brunnel?1:0});if(c<4||c===4&&q.p.brunnel==='bridge')o.ways.push({l:l,c:c,br:q.p.brunnel==='bridge'?1:q.p.brunnel==='tunnel'?2:0,ramp:q.p.ramp?1:0});if(c<3&&q.p.brunnel==='bridge')o.bridge.push(l);if(c<3&&q.p.brunnel==='tunnel')o.tunnel.push(l);if(q.p.class==='rail'&&!q.p.brunnel)o.rail.push(l);});});
+ each('transportation',function(q,r){if(q.type!==2)return;var c=CLS[q.p.class];q.g.forEach(function(g){var l=r(g);if(c<3&&!q.p.ramp)o.roads.push({c:c,l:l,one:q.p.oneway||0,br:q.p.brunnel?1:0});if(c<4||c===4&&q.p.brunnel==='bridge')o.ways.push({l:l,c:c,br:q.p.brunnel==='bridge'?1:q.p.brunnel==='tunnel'?2:0,ramp:q.p.ramp?1:0,ly:q.p.layer||0});if(c<3&&q.p.brunnel==='bridge')o.bridge.push(l);if(c<3&&q.p.brunnel==='tunnel')o.tunnel.push(l);if(q.p.class==='rail'&&!q.p.brunnel)o.rail.push(l);});});
  each('transportation_name',function(q,r){if(q.type!==2||!(q.p.name||q.p.ref))return;var n=q.p.name?nameOf(q.p):'',f=q.p.ref?latin(q.p.ref):'',rn=q.p.name||'';if(f&&(!n||CLS[q.p.class]<2))n=n?f+'  '+n:f;q.g.forEach(function(g){o.names.push({n:n,ref:f,rn:rn,cl:q.p.class,l:r(g)});});});
  each('water',function(q,r){if(q.type===3)q.g.forEach(function(g){o.water.push(r(g));});});
  each('waterway',function(q,r){if(q.type===2&&!q.p.brunnel)q.g.forEach(function(g){o.river.push(r(g));});});
@@ -1730,7 +1730,7 @@ $('b_chat').onclick=function(){Room.open('funk');};
 // ---------- Strasse in Halb-3D: Bruecken, Tunnelportale, Leitplanken, Schilder, Wegweiser ----------
 // Alles entsteht auf dem Handy aus den Kartendaten. Jedes Kartenfeld (rund 1,6 km) wird einmal fertig gerechnet, lange bevor es zu sehen ist.
 window.Road=(function(){
- var X={},done={},order=[],job=null,flat={},shown=false,sKey='',bKey='',signT=0,CN=['motorway','primary','minor','service'],DK=4.7;X.ms=0;X.n=0;X.max=0;
+ var X={},done={},order=[],job=null,flat={},shown=false,sKey='',bKey='',signT=0,CN=['motorway','primary','minor','service'],mesh={me:null,un:null,ox:0,oy:0,v:0};X.ms=0;X.n=0;X.max=0;
  function on(){return S.st3&&S.d3&&mapOk;}
  // Halbe Fahrbahnbreite in Metern, genau wie gezeichnet. Ab Zoom 15 sind Strassen fest in Metern.
  function half(y){var ppm=512*Math.pow(2,17)/(EARTH*Math.cos(latOf(y)*DEG));return CN.map(function(c){return roadPx(c,17)/ppm/2;});}
@@ -1741,6 +1741,8 @@ window.Road=(function(){
  function at(p,d){for(var i=1;i<p.length;i++){var L=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(d<=L||i===p.length-1){var u=L?Math.max(0,Math.min(1,d/L)):0;return{x:p[i-1][0]+u*(p[i][0]-p[i-1][0]),y:p[i-1][1]+u*(p[i][1]-p[i-1][1]),a:Math.atan2(p[i][1]-p[i-1][1],p[i][0]-p[i-1][0])};}d-=L;}return null;}
  function cut(p,a,b){var L=len(p),o=[],s=0;b=Math.min(b,L);var q=at(p,a);o.push([q.x,q.y]);for(var i=1;i<p.length;i++){s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(s>a+.5&&s<b-.5)o.push(p[i]);}q=at(p,b);o.push([q.x,q.y]);return o;}
  function box(x,y,a,l,w,off){var c=Math.cos(a),s=Math.sin(a),cx=x-s*off,cy=y+c*off;return[[-l,-w],[l,-w],[l,w],[-l,w]].map(function(q){return[cx+(q[0]*c-q[1]*s)/2,cy+(q[0]*s+q[1]*c)/2];});}
+ function rgb(h){h=h.slice(1);if(h.length===3)h=h.replace(/./g,'$&$&');return[0,2,4].map(function(i){return parseInt(h.substr(i,2),16)/255;});}
+ function mix(a,b,u){return a.map(function(v,i){return v+(b[i]-v)*u;});}
  function hit(a,b,c,d){var x1=b[0]-a[0],y1=b[1]-a[1],x2=d[0]-c[0],y2=d[1]-c[1],D=x1*y2-y1*x2;if(!D)return false;var t=((c[0]-a[0])*y2-(c[1]-a[1])*x2)/D,u=((c[0]-a[0])*y1-(c[1]-a[1])*x1)/D;return t>=0&&t<=1&&u>=0&&u<=1&&Math.abs(Math.sin(Math.atan2(y1,x1)-Math.atan2(y2,x2)))>.25;}
  function off(p,x,y){var b=1e9,h=0;for(var i=0;i+1<p.length;i++){var dx=p[i+1][0]-p[i][0],dy=p[i+1][1]-p[i][1],z=dx*dx+dy*dy;if(!z)continue;var u=Math.max(0,Math.min(1,((x-p[i][0])*dx+(y-p[i][1])*dy)/z)),d=Math.hypot(p[i][0]+u*dx-x,p[i][1]+u*dy-y);if(d<b){b=d;h=Math.atan2(dy,dx);}}return[b,h];}
  // Am Kartenfeld abschneiden, sonst laegen Teile aus Nachbarfeldern doppelt uebereinander. Merkt sich, ob ein Ende echt ist.
@@ -1754,33 +1756,65 @@ window.Road=(function(){
   function M(p){return p.map(function(q){return[q[0]*m,q[1]*m];});}
   function ll(q){return[+lonOf(t.x+q[0]/m).toFixed(6),+latOf(t.y+q[1]/m).toFixed(6)];}
   function ex(L,ring,b,h,c){var r=ring.map(ll);r.push(r[0]);L.push({type:'Feature',properties:{b:b,h:h,c:c},geometry:{type:'Polygon',coordinates:[r]}});}
-  var i,j,ws=t.d.ways;for(i=0;i<ws.length;i++){var q=ws[i],pl=[];for(j=0;j<q.l.length;j+=2)pl.push([q.l[j]*m,q.l[j+1]*m]);var o={p:pl,c:q.c,br:q.br,w:q.c===4?3:hw[q.c]*(q.ramp?.62:1),ramp:q.ramp};W2.push(o);G2.add(o);if(i%60===59)yield;}
+  var i,j,ws=t.d.ways;for(i=0;i<ws.length;i++){var q=ws[i],pl=[];for(j=0;j<q.l.length;j+=2)pl.push([q.l[j]*m,q.l[j+1]*m]);var o={p:pl,c:q.c,br:q.br,w:q.c===4?3:hw[q.c]*(q.ramp?.62:1),ramp:q.ramp,ly:q.ly};W2.push(o);G2.add(o);if(i%60===59)yield;}
   yield;
   // Laeuft ein Streifen neben der Strasse her, wird er ueberall dort unterbrochen, wo Fahrbahn gezeichnet ist
-  function side(p,d,f,min,put){var L=len(p),s=null,n=Math.max(1,Math.ceil(L/6)),st=L/n;for(var k=0;k<=n;k++){var e=at(p,k*st),ok=e&&G2.free(e.x-Math.sin(e.a)*d,e.y+Math.cos(e.a)*d,.12,f);if(ok&&s===null)s=k*st;if((!ok||k===n)&&s!==null){var z=ok?k*st:(k-1)*st;if(z-s>=min)put(cut(p,s,z));s=null;}}}
+  function side(p,d,f,min,put,g){var L=len(p),s=null,n=Math.max(1,Math.ceil(L/6)),st=L/n;for(var k=0;k<=n;k++){var e=at(p,k*st),ok=e&&G2.free(e.x-Math.sin(e.a)*d,e.y+Math.cos(e.a)*d,.12,f)&&(!g||g(e.x-Math.sin(e.a)*d,e.y+Math.cos(e.a)*d));if(ok&&s===null)s=k*st;if((!ok||k===n)&&s!==null){var z=ok?k*st:(k-1)*st;if(z-s>=min)put(cut(p,s,z));s=null;}}}
   function rail(p,d){ex(F,strip(p,d-.28,d+.28),.55,1.2,'#d5dadf');for(var s=3,L=len(p);s<L;s+=22){var e=at(p,s);ex(F,box(e.x,e.y,e.a,.35,.35,d),0,.6,'#8b8d90');}}
   var notUp=function(w){return w.br!==1&&w.br!==2;},up=function(w){return w.br===1;};
-  // Leitplanken an Autobahnen und Schnellstrassen
-  for(i=0;i<ws.length;i++){q=ws[i];if(q.c!==0||q.br||q.ramp)continue;clip(q.l).forEach(function(c){var p=M(c.p);[1,-1].forEach(function(s){var d=s*(hw[0]+.75);side(p,d,notUp,16,function(r){rail(r,d);});});});if(i%8===7)yield;}
-  yield;
   // Bruecken: zusammengehoerige Stuecke finden, Enden pruefen
-  var br=[];for(i=0;i<ws.length;i++){q=ws[i];if(q.br!==1)continue;clip(q.l).forEach(function(c){var p=M(c.p);if(len(p)<5)return;br.push({p:p,s:c.s,e:c.e,c:q.c,w:q.c===4?3:hw[q.c]*(q.ramp?.62:1),rail:q.c===4});});}
+  var br=[];for(i=0;i<ws.length;i++){q=ws[i];if(q.br!==1)continue;clip(q.l).forEach(function(c){var p=M(c.p);if(len(p)<5)return;br.push({p:p,s:c.s,e:c.e,c:q.c,ly:Math.max(1,Math.min(3,q.ly||1)),w:q.c===4?3:hw[q.c]*(q.ramp?.62:1),rail:q.c===4});});}
   function same(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1])<2;}
-  for(i=0;i<br.length;i++){var b=br[i],P=b.p,over=false;for(j=0;j+1<P.length&&!over;j++){var A=P[j],E=P[j+1],n=Math.max(1,Math.ceil(Math.hypot(E[0]-A[0],E[1]-A[1])/12));for(var k=0;k<=n&&!over;k++)over=G2.near(A[0]+(E[0]-A[0])*k/n,A[1]+(E[1]-A[1])*k/n).some(function(s){if(s[4].br||s[4].c>2||!hit(A,E,[s[0],s[1]],[s[0]+s[2],s[1]+s[3]]))return false;var x1=E[0]-A[0],y1=E[1]-A[1],Dt=x1*s[3]-y1*s[2],tt=Dt?((s[0]-A[0])*s[3]-(s[1]-A[1])*s[2])/Dt:0,hx=A[0]+tt*x1,hy=A[1]+tt*y1;return!same([hx,hy],P[0])&&!same([hx,hy],P[P.length-1]);});}
-   b.over=over;b.id=k0+'/'+Math.round(P[0][0])+'/'+Math.round(P[0][1]);
-   b.end=[0,1].map(function(u){var q0=u?P[P.length-1]:P[0];if(!(u?b.e:b.s))return false;return!br.some(function(o2){return o2!==b&&(same(o2.p[0],q0)||same(o2.p[o2.p.length-1],q0));});});if(i%10===9)yield;}
-  // Ketten: Ist ein Stueck erhoeht, sind es die angrenzenden auch
-  for(var r=0,ch=true;r<6&&ch;r++){ch=false;br.forEach(function(a){if(!a.over)return;br.forEach(function(b){if(b.over)return;if([a.p[0],a.p[a.p.length-1]].some(function(x){return same(x,b.p[0])||same(x,b.p[b.p.length-1]);})){b.over=true;ch=true;}});});}
+  function cross(P,A,E,s){return hit(A,E,[s[0],s[1]],[s[0]+s[2],s[1]+s[3]])&&!same([s[0],s[1]],P[0])&&!same([s[0]+s[2],s[1]+s[3]],P[P.length-1])&&!same([s[0],s[1]],P[P.length-1])&&!same([s[0]+s[2],s[1]+s[3]],P[0]);}
+  for(i=0;i<br.length;i++){var b=br[i],P=b.p,over=false;for(j=0;j+1<P.length&&!over;j++){var A=P[j],E=P[j+1],n=Math.max(1,Math.ceil(Math.hypot(E[0]-A[0],E[1]-A[1])/12));for(var k=0;k<=n&&!over;k++)over=G2.near(A[0]+(E[0]-A[0])*k/n,A[1]+(E[1]-A[1])*k/n).some(function(s){return s[4].br!==2&&(s[4].br!==1||(s[4].ly||1)<b.ly)&&cross(P,A,E,s);});}
+   b.over=over;b.id=k0+'/'+Math.round(P[0][0])+'/'+Math.round(P[0][1]);b.nb=[[],[]];if(i%10===9)yield;}
+  br.forEach(function(a){br.forEach(function(b2){if(b2===a)return;[0,1].forEach(function(u){var x=u?a.p[a.p.length-1]:a.p[0];if(same(x,b2.p[0])||same(x,b2.p[b2.p.length-1]))a.nb[u].push(b2);});});a.end=[0,1].map(function(u){return!!(u?a.e:a.s)&&!a.nb[u].length;});});yield;
+  // Weiter auf der Strasse hinter der Bruecke: immer das Stueck, das am geradesten weiterfuehrt
+  function follow(q0,h,need,cl){var o=[q0],L=0,seen=[];for(var n=0;n<6&&L<need;n++){var bs=null,bd=.55;W2.forEach(function(o2){if(o2.br||o2.c>3||seen.indexOf(o2)>=0)return;[0,1].forEach(function(r){var a=r?o2.p[o2.p.length-1]:o2.p[0],z=r?o2.p[o2.p.length-2]:o2.p[1];if(!same(a,q0))return;var d=Math.abs(angle(Math.atan2(z[1]-a[1],z[0]-a[0])-h))+(o2.c===cl?0:.15);if(d<bd){bd=d;bs=[o2,r];}});});if(!bs)break;seen.push(bs[0]);var p=bs[1]?bs[0].p.slice().reverse():bs[0].p;for(var i=1;i<p.length;i++)o.push(p[i]);L+=len(p);q0=p[p.length-1];var y=p[p.length-2];h=Math.atan2(q0[1]-y[1],q0[0]-y[0]);}
+   if(L<8)return null;o=cut(o,0,Math.min(need,L));L=Math.min(need,L);
+   // Kreuzt vorher eine andere Strasse, muss die Rampe davor enden
+   var s=0;for(i=0;i+1<o.length;i++){var A=o[i],E=o[i+1],d=Math.hypot(E[0]-A[0],E[1]-A[1]),mx=(A[0]+E[0])/2,my=(A[1]+E[1])/2;var x=null;G2.near(mx,my).concat(G2.near(A[0],A[1]),G2.near(E[0],E[1])).forEach(function(g){if(seen.indexOf(g[4])>=0||g[4].br||g[4].c>2)return;var a=[g[0],g[1]],z=[g[0]+g[2],g[1]+g[3]];if(!hit(A,E,a,z))return;var t=off([a,z],A[0],A[1])[0];x=x===null?t:Math.min(x,t);});if(x!==null){L=Math.max(0,s+x-6);break;}s+=d;}
+   return L<8?null:cut(o,0,L);}
+  // Gruppen aus verbundenen Stuecken: Entweder steht die ganze Gruppe erhoeht oder sie bleibt ganz flach
+  var ISF=.15,H1=5.2;for(i=0;i<br.length;i++){b=br[i];if(b.g)continue;var gr=[b],qi=0;b.g=gr;while(qi<gr.length){var c0=gr[qi++];c0.nb[0].concat(c0.nb[1]).forEach(function(x){if(!x.g){x.g=gr;gr.push(x);}});}
+   var ok=gr.some(function(x){return x.over;})&&gr.every(function(x){x.rp=[null,null];return[0,1].every(function(u){if(!x.end[u]||x.rail)return true;var q0=u?x.p[x.p.length-1]:x.p[0],y=u?x.p[x.p.length-2]:x.p[1],f=follow(q0,Math.atan2(q0[1]-y[1],q0[0]-y[0]),62*x.ly,x.c);if(!f||len(f)<x.ly*H1/ISF)return false;x.rp[u]=f;return true;});});
+   gr.forEach(function(x){x.up=ok;});yield;}
+  var G3=Grid();br.forEach(function(b){if(b.up)b.rp.forEach(function(p){if(p)G3.add({p:p,w:b.w+1.2,o:b});});});
+  // Leitplanken an Autobahnen und Schnellstrassen. Auf Rampen gehoeren sie zur flachen Fassung der Bruecke.
+  for(i=0;i<ws.length;i++){q=ws[i];if(q.c!==0||q.br||q.ramp)continue;clip(q.l).forEach(function(c){var p=M(c.p);[1,-1].forEach(function(s){var d=s*(hw[0]+.75);side(p,d,notUp,16,function(r){rail(r,d);},function(x,y){return G3.free(x,y,.3,null);});});});if(i%8===7)yield;}
   yield;
-  var top=[T.big,T.mid,T.small,T.tiny,'#8b8d90'];
-  for(i=0;i<br.length;i++){b=br[i];var fl=[],hi=[],w=b.w;if(!b.rail)[1,-1].forEach(function(s){var d=s*(w+.45);side(b.p,d,up,3,function(r){ex(fl,strip(r,d-.3,d+.3),0,1.4,'#c9ced3');});});
-   if(b.over){ex(hi,strip(b.p,-w-.7,w+.7),DK,DK+.9,top[b.c]);[1,-1].forEach(function(s){var d=s*(w+.45);ex(hi,strip(b.p,d-.3,d+.3),DK+.9,DK+2.1,'#c9ced3');});
-    // Rampe an echten Enden entlang der anschliessenden Strasse. Wo andere Fahrbahnen liegen, bleibt der Boden frei.
-    [0,1].forEach(function(u){if(!b.end[u])return;var q0=u?b.p[b.p.length-1]:b.p[0],nx=null;W2.some(function(o2){if(o2.br||o2.c!==b.c)return false;if(same(o2.p[0],q0))nx=o2.p;else if(same(o2.p[o2.p.length-1],q0))nx=o2.p.slice().reverse();return!!nx;});if(!nx)return;var L=Math.min(46,len(nx)),n=16;for(var k=0;k<n;k++){var a0=L*k/n,a1=L*(k+1)/n,e=at(nx,(a0+a1)/2);if(!e)return;var bad=G2.near(e.x,e.y).some(function(s){if(s[4].p===nx||s[4].br||same([s[0],s[1]],q0)||same([s[0]+s[2],s[1]+s[3]],q0))return false;var z=s[2]*s[2]+s[3]*s[3],v=z?Math.max(0,Math.min(1,((e.x-s[0])*s[2]+(e.y-s[1])*s[3])/z)):0,h=Math.hypot(s[0]+v*s[2]-e.x,s[1]+v*s[3]-e.y);return h>1&&h<s[4].w+w*.6||h<=1&&s[4].p!==nx&&s[4].c<4&&Math.abs(Math.sin(Math.atan2(s[3],s[2])-e.a))>.4;});if(bad)return;ex(hi,strip(cut(nx,a0,a1),-w-.4,w+.4),0,(DK+.9)*(1-(k+.6)/n),top[b.c]);}});
-    // Pfeiler nur, wo unten wirklich Platz ist
-    var bl=len(b.p);for(var d2=20;d2<bl-16;d2+=26){var e2=at(b.p,d2);if(G2.free(e2.x,e2.y,2.2,function(o2){return!o2.br;}))ex(hi,box(e2.x,e2.y,e2.a,1.2,1.2,0),0,DK,'#8b8d90');}}
-   B.push({id:b.id,p:b.p.map(function(q1){return[t.x+q1[0]/m,t.y+q1[1]/m];}),over:b.over,fl:fl,hi:hi});if(i%5===4)yield;}
+  var top=[T.big,T.mid,T.small,T.tiny,'#8b8d90'].map(rgb),cas=rgb(T.cas||T.edge),mk=rgb(T.mk||'#ffffff'),soil=mix(rgb(T.green),[0,0,0],.25),shade=mix(rgb(T.land),[0,0,0],.55),conc=rgb('#b4bac0'),grey=rgb('#7d8084');
+  for(i=0;i<br.length;i++){b=br[i];var fl=[],me=[],un=[],w=b.w;if(!b.rail)[1,-1].forEach(function(s){var d=s*(w+.45);side(b.p,d,up,3,function(r){ex(fl,strip(r,d-.3,d+.3),0,1.4,'#c9ced3');});});
+   if(b.up){[0,1].forEach(function(u){var f=b.rp[u];if(f&&b.c===0)[1,-1].forEach(function(s){var d=s*(w+.75);side(f,d,notUp,8,function(r){var o=F.length;rail(r,d);fl.push.apply(fl,F.splice(o));});});});
+    deck(b,me,un,top[b.c]);}
+   B.push({id:b.id,p:b.p.map(function(q1){return[t.x+q1[0]/m,t.y+q1[1]/m];}),r:b.up?b.rp.filter(Boolean).map(function(p){return p.map(function(q1){return[t.x+q1[0]/m,t.y+q1[1]/m];});}):[],g:b.g[0].id,over:b.up,fl:fl,me:me,un:un});if(i%3===2)yield;}
   yield;
+  // Erhoehte Bruecke als glatter Koerper: Fahrbahn, Markierung, Bruestung, Boeschung, Pfeiler. me = Koerper, un = Schatten am Boden
+  function deck(b,me,un,col){var w=b.w,Z=b.ly*H1,L=len(b.p),zz=[0,1].map(function(u){var n=b.nb[u].filter(function(x){return x.up;});return n.length?n.reduce(function(a,x){return a+x.ly*H1;},Z)/(n.length+1):Z;}),bl=Math.min(40,L/2);
+   function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
+   function hz(s){return s<bl?zz[0]+(Z-zz[0])*sm(s/bl):s>L-bl?zz[1]+(Z-zz[1])*sm((L-s)/bl):Z;}
+   function tri(o,a,b2,c,k){[a,b2,c].forEach(function(v){o.push(t.x+v[0]/m,t.y+v[1]/m,v[2]/m,k[0],k[1],k[2]);});}
+   function quad(o,a,b2,c,d,k){tri(o,a,b2,c,k);tri(o,a,c,d,k);}
+   // Punkte alle paar Meter mit Richtung und Hoehe
+   function prof(p,st,z){var l=len(p),n=Math.max(1,Math.ceil(l/st)),ds=[0],s=0,o=[];for(var i=1;i<p.length;i++){s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);ds.push(s);}for(i=1;i<n;i++)if(!ds.some(function(d){return Math.abs(d-i*l/n)<st*.35;}))ds.push(i*l/n);ds.sort(function(a,b){return a-b;});ds.forEach(function(d){var e=at(p,Math.min(d,l));o.push([e.x,e.y]);});return o.map(function(q,i){var n2=norm(o,i);return{x:q[0],y:q[1],nx:n2[0],ny:n2[1],s:ds[i],z:z(ds[i])};});}
+   function pt(q,d,z){return[q.x+q.nx*d,q.y+q.ny*d,z];}
+   function ribbon(o,P,d1,d2,dz,k){for(var i=0;i+1<P.length;i++)quad(o,pt(P[i],d1,P[i].z+dz),pt(P[i+1],d1,P[i+1].z+dz),pt(P[i+1],d2,P[i+1].z+dz),pt(P[i],d2,P[i].z+dz),k);}
+   function wall(o,P,d,lo,hi,k){for(var i=0;i+1<P.length;i++){var a=P[i],c=P[i+1];quad(o,pt(a,d,lo(a)),pt(c,d,lo(c)),pt(c,d,hi(c)),pt(a,d,hi(a)),k);}}
+   function road(P){ribbon(me,P,-w-.7,w+.7,0,cas);ribbon(me,P,-w,w,.06,col);
+    if(b.c===0&&!b.rail){[1,-1].forEach(function(s){ribbon(me,P,s*(w-1),s*(w-.65),.12,mix(col,mk,.7));});}
+    if(b.c<3)for(var s=4;s<P[P.length-1].s-6;s+=16){var g=P.filter(function(q){return q.s>=s&&q.s<=s+7;});if(g.length>1)ribbon(me,g,-.17,.17,.12,mix(col,mk,.6));}}
+   function para(P,d,h){var s=d>0?1:-1;wall(me,P,d+s*.3,function(q){return q.z-.9;},function(q){return q.z+h;},mix(conc,[0,0,0],.32));wall(me,P,d-s*.3,function(q){return q.z;},function(q){return q.z+h;},mix(conc,[0,0,0],.18));ribbon(me,P,d-.3,d+.3,h,conc);}
+   var D=prof(b.p,9,hz);road(D);wall(me,D,w+.7,function(q){return q.z-.9;},function(q){return q.z;},grey);wall(me,D,-w-.7,function(q){return q.z-.9;},function(q){return q.z;},grey);
+   if(!b.rail)[1,-1].forEach(function(s){var d=s*(w+.45);side(b.p,d,function(x){return x.br===1&&x.p!==b.p;},4,function(r){var l0=near0(b.p,r[0]);para(prof(r,9,function(x){return hz(l0+x);}),d,1.1);});});
+   for(var d2=20;d2<L-14;d2+=26){var e2=at(b.p,d2);if(G2.free(e2.x,e2.y,2.2,function(o2){return!o2.br;}))pil(e2,hz(d2)-.9);}
+   function pil(e,z){var q=box(e.x,e.y,e.a,1.4,Math.min(2*w-2,7),0);for(var i=0;i<4;i++){var a=q[i],c=q[(i+1)%4];quad(me,[a[0],a[1],0],[c[0],c[1],0],[c[0],c[1],z],[a[0],a[1],z],mix(grey,[0,0,0],i%2?.35:.15));}}
+   [0,1].forEach(function(u){var f=b.rp[u];if(!f)return;var l=len(f),R=prof(f,6,function(s){return Math.max(.02,Z*(1-sm(s/l)));});road(R);
+    [1,-1].forEach(function(s){wall(me,R,s*(w+.7),function(){return 0;},function(q){return q.z;},soil);
+     side(f,s*(w+.45),notUp,6,function(r){var l0=near0(f,r[0]);para(prof(r,6,function(x){return Math.max(.02,Z*(1-sm((l0+x)/l)));}),s*(w+.45),.8);});});});
+   // Schatten unter der Bruecke, darin die Strassen, die unten durchfuehren
+   var G=prof(b.p,12,function(){return 0;});ribbon(un,G,-w-1.4,w+1.4,0,shade);var sn=[];G.forEach(function(q){G2.near(q.x,q.y).forEach(function(g){if(!g[4].br&&sn.indexOf(g[4])<0)sn.push(g[4]);});});
+   sn.sort(function(a,b){return b.c-a.c;}).forEach(function(o2){var l=len(o2.p),n=Math.ceil(l/3),run=[],K=mix(top[o2.c],[0,0,0],.3);function fin(){if(run.length>1)ribbon(un,prof(run,50,function(){return 0;}),-o2.w,o2.w,0,K);run=[];}for(var i=0;i<=n;i++){var e=at(o2.p,l*i/n);if(off(b.p,e.x,e.y)[0]<w+1.4+(run.length?0:0))run.push([e.x,e.y]);else fin();}fin();});}
+  function near0(p,q){var b=1e9,r=0,s=0;for(var i=0;i+1<p.length;i++){var dx=p[i+1][0]-p[i][0],dy=p[i+1][1]-p[i][1],z=dx*dx+dy*dy,L=Math.sqrt(z);if(!z)continue;var u=Math.max(0,Math.min(1,((q[0]-p[i][0])*dx+(q[1]-p[i][1])*dy)/z)),d=Math.hypot(p[i][0]+u*dx-q[0],p[i][1]+u*dy-q[1]);if(d<b){b=d;r=s+u*L;}s+=L;}return r;}
   // Tunnelportale: nur an echten Enden und nur, wenn die Pfeiler neben der Fahrbahn Platz haben
   var tu=[];for(i=0;i<ws.length;i++){q=ws[i];if(q.br===2&&q.c<3)clip(q.l).forEach(function(c){var p=M(c.p);tu.push({p:p,s:c.s,e:c.e,w:hw[q.c]*(q.ramp?.62:1)});});}
   tu.forEach(function(b){if(len(b.p)<14)return;[0,1].forEach(function(u){if(!(u?b.e:b.s))return;var P=b.p,q0=u?P[P.length-1]:P[0],q1=u?P[P.length-2]:P[1];if(tu.some(function(o2){return o2!==b&&(same(o2.p[0],q0)||same(o2.p[o2.p.length-1],q0));}))return;var h=Math.atan2(q1[1]-q0[1],q1[0]-q0[0]),d=b.w+1.2,fr=[1,-1].every(function(s){return G2.free(q0[0]-Math.sin(h)*d*s,q0[1]+Math.cos(h)*d*s,.5,null);});if(!fr)return;[1,-1].forEach(function(s){ex(F,box(q0[0],q0[1],h,1.8,1.8,d*s),0,6.4,'#8b8d90');});ex(F,box(q0[0],q0[1],h,1.8,2*d+1.8,0),5.1,6.6,'#c9ced3');});});
@@ -1793,12 +1827,25 @@ window.Road=(function(){
  // Hoechstens 5 ms je Durchgang, das naechste Feld zuerst
  function work(){if(!job){var X0=Math.floor(car.x),Y0=Math.floor(car.y),b=null,bd=9;around(function(t){var k=t.x+'/'+t.y,o=done[k];if(o&&o.t===t&&o.th===S.theme&&(o.lc||!limits['m6/'+Math.floor(t.x/2)+'/'+Math.floor(t.y/2)]))return;var d=Math.hypot(t.x+.5-car.x,t.y+.5-car.y);if(d<bd){bd=d;b=t;}});if(!b)return false;job=make(b);}
   var t0=performance.now(),r;do{r=job.next();}while(!r.done&&performance.now()-t0<5);var dt=performance.now()-t0;X.ms+=dt;X.max=Math.max(X.max,dt);if(r.done)job=null;return true;}
- // Ueber diese Bruecke fahre ich gleich selbst: Dann bleibt sie flach, samt Gegenfahrbahn direkt daneben
- function mine(){var ch=false,m=mpt(car.y);Object.keys(done).forEach(function(k){done[k].B.forEach(function(b){if(!b.over||flat[b.id])return;var a=b.p[0],z=b.p[b.p.length-1],mx=(a[0]+z[0])/2,my=(a[1]+z[1])/2,h=Math.atan2(z[0]-a[0],-(z[1]-a[1]));
-   function par(g,lim){var d=Math.abs(angle(g-h));return d<lim||d>Math.PI-lim;}
-   if(Math.hypot(mx-car.x,my-car.y)*m<500&&showSpd>1&&par(hdT,.45)){var dx=(mx-car.x)*m,dy=(my-car.y)*m;if(Math.abs(dx*Math.cos(hdT)+dy*Math.sin(hdT))<(Math.hypot(dx,dy)<120?22:10)){flat[b.id]=1;ch=true;return;}}
-   if(route&&!route.done){for(var i=Math.max(0,route.i-3);i<route.cum.length-1&&route.cum[i]<route.pos+2600;i++){var x=route.x[i],y=route.y[i],ex=route.x[i+1]-x,ey=route.y[i+1]-y,q=ex*ex+ey*ey;if(!q)continue;var u=Math.max(0,Math.min(1,((mx-x)*ex+(my-y)*ey)/q));if(Math.hypot(x+u*ex-mx,y+u*ey-my)*m<24&&par(Math.atan2(ex,-ey),.4)){flat[b.id]=1;ch=true;return;}}}});});return ch;}
- function emit(){var F=[],n=0;Object.keys(done).forEach(function(k){var p=k.split('/');if(Math.abs(p[0]-Math.floor(car.x))>2||Math.abs(p[1]-Math.floor(car.y))>2){delete done[k];return;}var o=done[k];F=F.concat(o.F);o.B.forEach(function(b){var up=b.over&&!flat[b.id];F=F.concat(up?b.hi:b.fl);if(up)n++;});});X.n=F.length;X.up=n;put('r3',F);}
+ // Ueber diese Bruecke fahre ich gleich selbst: Dann bleibt die ganze Gruppe flach, samt Gegenfahrbahn direkt daneben
+ function info(l){var a=l[0],z=l[l.length-1];return{x:(a[0]+z[0])/2,y:(a[1]+z[1])/2,h:Math.atan2(z[0]-a[0],-(z[1]-a[1]))};}
+ function par(a,b,lim){var d=Math.abs(angle(a-b));return d<lim||d>Math.PI-lim;}
+ function mine(){var ch=false,m=mpt(car.y),all=[];Object.keys(done).forEach(function(k){done[k].B.forEach(function(b){if(!b.i){b.i=info(b.p);b.ri=b.r.map(info);}all.push(b);});});
+  function me(o){var dx=(o.x-car.x)*m,dy=(o.y-car.y)*m,D=Math.hypot(dx,dy);if(D<500&&showSpd>1&&par(hdT,o.h,.45)&&Math.abs(dx*Math.cos(hdT)+dy*Math.sin(hdT))<(D<120?22:10))return true;
+   if(route&&!route.done)for(var i=Math.max(0,route.i-3);i<route.cum.length-1&&route.cum[i]<route.pos+2600;i++){var x=route.x[i],y=route.y[i],ex=route.x[i+1]-x,ey=route.y[i+1]-y,q=ex*ex+ey*ey;if(!q)continue;var u=Math.max(0,Math.min(1,((o.x-x)*ex+(o.y-y)*ey)/q));if(Math.hypot(x+u*ex-o.x,y+u*ey-o.y)*m<24&&par(Math.atan2(ex,-ey),o.h,.4))return true;}return false;}
+  var up=all.filter(function(b){return b.over&&!flat[b.g];});up.forEach(function(b){if(!flat[b.g]&&(me(b.i)||b.ri.some(me))){flat[b.g]=1;ch=true;}});
+  // Gegenfahrbahn und Fortsetzung im Nachbarfeld ziehen mit
+  function ends(b){return[b.p[0],b.p[b.p.length-1]];}
+  for(var n=0,go=true;go&&n<4;n++){go=false;up.forEach(function(b){if(flat[b.g])return;if(all.some(function(o){if(o===b||o.g===b.g||o.over&&!flat[o.g]&&n<9)return false;if(o.over&&Math.hypot(o.i.x-b.i.x,o.i.y-b.i.y)*m<45&&par(o.i.h,b.i.h,.3))return true;return ends(o).some(function(e){return ends(b).some(function(f){return Math.hypot(e[0]-f[0],e[1]-f[1])*m<2;});});})){flat[b.g]=1;ch=go=true;}});}return ch;}
+ function emit(){var F=[],n=0,A={me:[],un:[]},c={me:0,un:0};mesh.ox=Math.floor(car.x);mesh.oy=Math.floor(car.y);Object.keys(done).forEach(function(k){var p=k.split('/');if(Math.abs(p[0]-mesh.ox)>2||Math.abs(p[1]-mesh.oy)>2){delete done[k];return;}var o=done[k];F=F.concat(o.F);o.B.forEach(function(b){if(b.over&&!flat[b.g]){n++;['me','un'].forEach(function(q){A[q].push(b[q]);c[q]+=b[q].length;});}else F=F.concat(b.fl);});});X.n=F.length;X.up=n;X.tri=(c.me+c.un)/18;
+  ['me','un'].forEach(function(q){var f=new Float32Array(c[q]),i=0;A[q].forEach(function(a){for(var j=0;j<a.length;j+=6){f[i++]=a[j]-mesh.ox;f[i++]=a[j+1]-mesh.oy;f[i++]=a[j+2];f[i++]=a[j+3];f[i++]=a[j+4];f[i++]=a[j+5];}});mesh[q]=f;});mesh.v++;put('r3',F);map.triggerRepaint();}
+ // Eigene Zeichenebenen: un liegt flach unter der Route, me steht als Koerper darueber
+ function layer(id,k,mode){var pr=null,buf=null,vao=null,v=-1,um,ap,ac;return{id:id,type:'custom',renderingMode:mode,onAdd:function(mp,gl){function sh(t,s){var o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o;}v=-1;pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec3 c;uniform mat4 m;varying vec3 k;void main(){k=c;gl_Position=m*vec4(p,1.0);}'));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 k;void main(){gl_FragColor=vec4(k,1.0);}'));gl.linkProgram(pr);um=gl.getUniformLocation(pr,'m');ap=gl.getAttribLocation(pr,'p');ac=gl.getAttribLocation(pr,'c');buf=gl.createBuffer();},
+   onRemove:function(mp,gl){try{gl.deleteBuffer(buf);gl.deleteProgram(pr);}catch(e){}pr=null;},
+   render:function(gl,a){var d=mesh[k];if(!pr||!d||!d.length||!on()||!shown||map.getZoom()<14.6)return;var P=a&&a.defaultProjectionData;if(P&&P.projectionTransition>0)return;var M=P?P.mainMatrix:a,q=1/16384,ox=mesh.ox*q,oy=mesh.oy*q,R=new Float32Array(16);for(var i=0;i<4;i++){R[i]=M[i]*q;R[4+i]=M[4+i]*q;R[8+i]=M[8+i]*q;R[12+i]=M[i]*ox+M[4+i]*oy+M[12+i];}
+    gl.useProgram(pr);gl.uniformMatrix4fv(um,false,R);if(gl.bindVertexArray)gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(v!==mesh.v){v=mesh.v;gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);}
+    gl.enableVertexAttribArray(ap);gl.enableVertexAttribArray(ac);gl.vertexAttribPointer(ap,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(ac,3,gl.FLOAT,false,24,12);gl.disable(gl.CULL_FACE);gl.drawArrays(gl.TRIANGLES,0,d.length/6);gl.disableVertexAttribArray(ap);gl.disableVertexAttribArray(ac);}};}
+ function layersOn(){if(!mapOk||map.getLayer('r3m')||!map.getLayer('r3'))return;try{map.addLayer(layer('r3u','un','2d'),map.getLayer('trail')?'trail':undefined);map.addLayer(layer('r3m','me','3d'),'r3');}catch(e){X.err=String(e);}}
  // Schilder entlang der Route und an Kreuzungen
  function signs(){var P=[],F=[],cy=car.y,cx=car.x,m=mpt(cy),hw=half(cy),FAR=1500;function ll(q){return[lonOf(cx+q[0]/m),latOf(cy+q[1]/m)];}
   function sign(x,y,i,t,o){P.push({type:'Feature',properties:{i:i,t:t||'',o:o||0},geometry:{type:'Point',coordinates:ll([x,y])}});}
@@ -1814,11 +1861,11 @@ window.Road=(function(){
   put('r3s',P);put('r3g',F);}
  function board(s){var l=String(s).split(':'),r=l.length>1?l[0].trim():'',t=(l[1]||l[0]).split(',').slice(0,2).map(function(x){return x.trim().slice(0,20);}).join('\n');return(r?r.split(',').slice(0,2).join('  ')+'\n':'')+t;}
  X.board=board;var emitT=0,dirty=false;
- X.tick=function(){if(!car||!map)return;if(!on()){if(shown&&mapOk){shown=false;bKey=sKey='';['r3','r3s','r3g'].forEach(function(k){put(k,[]);});}return;}if(pip)return;var now=performance.now(),had=Object.keys(done).length;
+ X.tick=function(){if(!car||!map)return;if(!on()){if(shown&&mapOk){shown=false;bKey=sKey='';['r3','r3s','r3g'].forEach(function(k){put(k,[]);});}return;}if(pip)return;layersOn();var now=performance.now(),had=Object.keys(done).length;
   if(!X.busy&&(job||now-(X.wt||0)>900)){X.wt=now;X.busy=true;(function go(){if(document.hidden||!on()||!car){X.busy=false;return;}var w=work();if(!w||!job)dirty=true;if(w)setTimeout(go,batLow?60:12);else X.busy=false;})();}
   var k=Object.keys(done).sort().map(function(q){return q+(done[q].lc?1:0);}).join()+S.theme,mv=mine();if((k!==bKey||mv||!shown)&&!job&&now-emitT>(shown?1200:0)){if(had){bKey=k;emitT=now;shown=true;emit();}}
   var sk=[Math.round(car.x*8),Math.round(car.y*8),route?route.len|0:0,route&&route.lim?1:0,cellAt(car.x,car.y)?1:0,/motorway|trunk/.test(carCls),plan?1:0].join();if(sk!==sKey&&now-signT>900){sKey=sk;signT=now;signs();}};
- X.reset=function(){bKey=sKey='';shown=false;};X.dbg=function(){return{done:Object.keys(done).length,n:X.n,up:X.up,flat:Object.keys(flat).length,ms:Math.round(X.ms),max:+X.max.toFixed(1)};};
+ X.reset=function(){bKey=sKey='';shown=false;};X.dbg=function(){return{done:Object.keys(done).length,n:X.n,up:X.up,tri:X.tri,err:X.err,flat:Object.keys(flat).length,ms:Math.round(X.ms),max:+X.max.toFixed(1)};};
  // Kartenebenen
  X.layers=function(L){['r3','r3g'].forEach(function(s){L.push({id:s,type:'fill-extrusion',source:s,minzoom:14.6,layout:{},paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':.92,'fill-extrusion-vertical-gradient':true}});});};
  X.signs=function(L){var up=['interpolate',['exponential',2],['zoom'],15.5,.5,17,.85,18.5,1.4];
