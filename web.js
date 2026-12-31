@@ -9,7 +9,7 @@
  var SR=window.SpeechRecognition||window.webkitSpeechRecognition,cur=null,deaf=0;window.SRBAD='';window.SRERR='';
  if(SR)window.NM={web:true,sdk:function(){return 30;},mic:function(){return true;},end:function(){try{cur&&cur.stop();}catch(e){}},stt:function(b,lang,id){var q=cur=new SR(),done=false,last='';heard=false,wd=setTimeout(function(){try{q.abort();}catch(e){}bad('stumm');},9000);function fin(x,e){if(done)return;done=true;clearTimeout(wd);if(cur===q)cur=null;if(x){deaf=0;window.SRBAD='';}window.onStt&&onStt(id,x,e);}
   // iPhone: Erkennung gesperrt (Diktieren aus, Home-Bildschirm-App) oder taub geworden: dann uebernimmt die Tonaufnahme
-  function bad(w){window.SRERR=w;if(/allowed|language/.test(w))window.SRBAD=w;else if(w==='stumm'&&++deaf>1){window.SRBAD=w;setTimeout(function(){if(window.SRBAD==='stumm'){window.SRBAD='';deaf=0;}},90000);}fin(last,last?0:9);}
+  function bad(w){window.SRERR=w;if(/allowed|language/.test(w))window.SRBAD=w;else if(/stumm|network/.test(w)&&++deaf>1){window.SRBAD=w;setTimeout(function(){if(window.SRBAD===w){window.SRBAD='';deaf=0;}},90000);}fin(last,last?0:9);}
   q.onspeechstart=function(){heard=true;};q.lang=lang;q.interimResults=true;q.maxAlternatives=1;q.onresult=function(e){heard=true;var r=e.results[e.results.length-1];last=[].map.call(e.results,function(x){return x[0].transcript;}).join(' ');if(r.isFinal)fin(last,0);};q.onerror=function(e){if(e.error==='no-speech'||e.error==='aborted'){window.SRERR=e.error;fin(last,last?0:7);}else bad(String(e.error||'fehler'));};q.onend=function(){fin(last,last?0:7);};try{q.start();}catch(x){fin('',9);}}};
  // Ton auch bei Stummschalter, Aufnahme nur waehrend des Sprechens
  function mode(m){try{if(navigator.audioSession)navigator.audioSession.type=m;}catch(e){}}
