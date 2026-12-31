@@ -11,6 +11,8 @@
  // Ton auch bei Stummschalter, Aufnahme nur waehrend des Sprechens
  function mode(m){try{if(navigator.audioSession)navigator.audioSession.type=m;}catch(e){}}
  mode('playback');window.onRec=function(on){mode(on?'play-and-record':'playback');};
+ // Vorlesen: Safari erlaubt es erst nach einer Beruehrung
+ var sy=window.speechSynthesis;if(sy&&window.SpeechSynthesisUtterance)document.addEventListener('touchend',function p(){document.removeEventListener('touchend',p,true);try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;sy.speak(u);}catch(e){}},true);
  // GPS
  var last=null,watch=null,err=0;
  function pos(p){err=0;var c=p.coords,t=p.timestamp||Date.now(),v=c.speed,h=c.heading;if(last&&(v===null||v===undefined||isNaN(v)||v<0)){var dt=(t-last.t)/1000,k=111320,dx=(c.longitude-last.lo)*k*Math.cos(c.latitude*Math.PI/180),dy=(c.latitude-last.la)*k,d=Math.hypot(dx,dy);if(dt>.4&&dt<8){v=d>Math.max(3,c.accuracy*.4)?d/dt:0;if(v>1.5)h=(Math.atan2(dx,dy)*180/Math.PI+360)%360;}}
